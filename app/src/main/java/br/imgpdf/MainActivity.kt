@@ -43,13 +43,14 @@ class MainActivity : Activity() {
             ): Boolean {
                 fileCallback?.onReceiveValue(null)
                 fileCallback = callback
-                val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
                     type = "image/*"
                     putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
                 return try {
-                    startActivityForResult(Intent.createChooser(intent, "Escolher imagens"), REQ_FILES)
+                    startActivityForResult(intent, REQ_FILES)
                     true
                 } catch (e: Exception) {
                     fileCallback = null
@@ -64,13 +65,27 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (requestCode == REQ_FILES) {
-            val uris = WebChromeClient.FileChooserParams.parseResult(resultCode, data)
-            Toast.makeText(this, "Seletor entregou ${uris?.size ?: 0} arquivo(s)", Toast.LENGTH_SHORT).show()
+            val uris = extrairUris(resultCode, data)
+            Toast.makeText(
+                this,
+                "Seletor: resultado=$resultCode, arquivos=${uris?.size ?: 0}",
+                Toast.LENGTH_LONG
+            ).show()
             fileCallback?.onReceiveValue(uris)
             fileCallback = null
         } else {
             super.onActivityResult(requestCode, resultCode, data)
         }
+    }
+
+    private fun extrairUris(resultCode: Int, data: Intent?): Array<Uri>? {
+        if (resultCode != RESULT_OK || data == null) return null
+        val lista = ArrayList<Uri>()
+        data.clipData?.let { c ->
+            for (i in 0 until c.itemCount) c.getItemAt(i).uri?.let { lista.add(it) }
+        }
+        if (lista.isEmpty()) data.data?.let { lista.add(it) }
+        return if (lista.isEmpty()) null else lista.toTypedArray()
     }
 
     private fun pedirPermissaoFotos() {
