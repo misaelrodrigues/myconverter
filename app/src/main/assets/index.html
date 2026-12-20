@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Imagens para PDF</title>
+<meta name="claude:search" content="Conversor de imagens para PDF que roda no navegador do celular. Você escolhe várias imagens (JPG, PNG, WebP, GIF, BMP, AVIF), organiza a ordem (manualmente, por nome ou por data) e gera um único PDF sem perda de qualidade. Visual simples, em português. Também conhecido como image to PDF, JPG to PDF ou WebP to PDF.">
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#14181f;--mut:#667085;--line:#e3e6eb;--acc:#0b7a75;--accink:#fff;--dang:#c0392b}
+@media(prefers-color-scheme:dark){:root{--bg:#12151a;--card:#1b2027;--ink:#eef1f5;--mut:#9aa4b2;--line:#2b323c;--acc:#35c2b8;--accink:#06201e;--dang:#ff7b6b}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,Roboto,sans-serif}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+main{max-width:560px;margin:0 auto;padding:16px 14px 40px}
+h1{font-size:22px;margin:6px 0 2px}
+.sub{color:var(--mut);font-size:14px;margin:0 0 16px}
+.add{display:flex;align-items:center;justify-content:center;gap:8px;border:2px dashed var(--acc);border-radius:14px;padding:22px 12px;color:var(--acc);font-weight:600;cursor:pointer;background:var(--card);text-align:center}
+.add.over{background:color-mix(in srgb,var(--acc) 12%,var(--card))}
+.add input{display:none}
+</style>
+<main>
+  <h1>Imagens para PDF</h1>
+  <p class="sub">Junte várias imagens em um único PDF, sem margens e com cada página no formato original da imagem. Sem compressão: JPG vai no original e PNG, WebP e outros são salvos sem perdas.</p>
+  <label class="add" id="drop"><span>＋ Adicionar imagens</span><input id="file" type="file" accept="image/*,.webp,.avif,.bmp,.gif,.png,.jpg,.jpeg,.svg,.tif,.tiff" multiple></label>
+
+<style>
+#list{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:8px}
+#list li{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px}
+.th{width:52px;height:52px;border-radius:8px;object-fit:cover;background:var(--line);flex:none}
+.meta{min-width:0;flex:1}
+.nm{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.inf{font-size:12px;color:var(--mut)}
+.ctl{display:flex;gap:4px;flex:none}
+.ctl button{width:36px;height:36px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:16px;cursor:pointer}
+.ctl button:disabled{opacity:.35}
+.ctl .rm{color:var(--dang)}
+.bar{display:flex;justify-content:space-between;align-items:center;margin-top:14px;font-size:14px;color:var(--mut)}
+.bar button{background:none;border:0;color:var(--dang);font-size:14px;cursor:pointer;padding:4px}
+.sortrow{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:13px;color:var(--mut)}
+.sortrow button{flex:1;padding:9px 6px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
+</style>
+  <div class="bar" id="bar" hidden><span id="count"></span><button id="clear" type="button">Limpar tudo</button></div>
+  <div class="sortrow" id="sortrow" hidden><span>Ordenar:</span><button id="sname" type="button">Nome</button><button id="sdate" type="button">Data</button></div>
+  <ul id="list"></ul>
+
+<style>
+.opts{margin-top:18px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;display:grid;gap:12px}
+.opts label{display:grid;gap:4px;font-size:13px;color:var(--mut)}
+.opts select,.opts input{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px}
+.go{margin-top:16px;width:100%;padding:15px;border:0;border-radius:12px;background:var(--acc);color:var(--accink);font:inherit;font-weight:700;font-size:17px;cursor:pointer}
+.go:disabled{opacity:.45}
+#msg{margin-top:12px;font-size:14px;min-height:20px}
+#msg.err{color:var(--dang)}
+#res{margin-top:10px;display:none}
+#res a{color:var(--acc)}
+.prog{height:6px;background:var(--line);border-radius:3px;margin-top:10px;overflow:hidden;display:none}
+.prog i{display:block;height:100%;width:0;background:var(--acc)}
+</style>
+  <div class="opts">
+    <label>Nome do arquivo
+      <input id="name" type="text" value="imagens.pdf" autocapitalize="off" autocomplete="off">
+    </label>
+  </div>
+  <button class="go" id="go" type="button" disabled>Criar PDF</button>
+  <div class="prog" id="prog"><i></i></div>
+  <div id="msg" role="status"></div>
+  <div id="res"><a id="dl" href="#">Baixar de novo</a></div>
+</main>
+
+<script>
+const $=s=>document.querySelector(s);
+const enc=new TextEncoder();
+let items=[],uid=0,downloads=null,lastBlob=null,lastStats={exact:0,decoded:0};
+const fmtSize=n=>n>1048576?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.round(n/1024))+' KB';
+const okName=/\.(jpe?g|png|webp|gif|bmp|avif|svg|tiff?|ico|jfif)$/i;
+
+function addFiles(list){
+  for(const f of list){
+    if(f.type&&!f.type.startsWith('image/'))continue;
+    if(!f.type&&!okName.test(f.name))continue;
+    items.push({id:++uid,file:f,url:URL.createObjectURL(f)});
+  }
+  render();
+}
+function render(){
+  const ul=$('#list');ul.textContent='';
+  items.forEach((it,i)=>{
+    const li=document.createElement('li');
+    const img=document.createElement('img');img.className='th';img.src=it.url;img.alt='';
+    img.onerror=()=>{img.style.visibility='hidden'};
+    const m=document.createElement('div');m.className='meta';
+    const n=document.createElement('div');n.className='nm';n.textContent=(i+1)+'. '+it.file.name;
+    const inf=document.createElement('div');inf.className='inf';
+    const ext=(it.file.type.split('/')[1]||it.file.name.split('.').pop()||'').toUpperCase();
+    inf.textContent=ext+' · '+fmtSize(it.file.size)+(it.file.lastModified?' · '+new Date(it.file.lastModified).toLocaleDateString('pt-BR')+' '+new Date(it.file.lastModified).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):'');
+    m.append(n,inf);
+    const c=document.createElement('div');c.className='ctl';
+    const mk=(txt,act,dis,cls)=>{const b=document.createElement('button');b.type='button';b.textContent=txt;b.disabled=!!dis;if(cls)b.className=cls;b.setAttribute('aria-label',act);b.onclick=()=>act_(it.id,act);return b};
+    c.append(mk('↑','subir',i===0),mk('↓','descer',i===items.length-1),mk('✕','remover',false,'rm'));
+    li.append(img,m,c);ul.append(li);
+  });
+  $('#bar').hidden=!items.length;
+  $('#sortrow').hidden=items.length<2;
+  $('#count').textContent=items.length+(items.length===1?' imagem':' imagens')+' · '+fmtSize(items.reduce((a,i)=>a+i.file.size,0))+' no total';
+  $('#go').disabled=!items.length;
+}
+function act_(id,a){
+  const i=items.findIndex(x=>x.id===id);if(i<0)return;
+  if(a==='remover'){URL.revokeObjectURL(items[i].url);items.splice(i,1)}
+  else{const j=a==='subir'?i-1:i+1;if(j<0||j>=items.length)return;[items[i],items[j]]=[items[j],items[i]]}
+  render();
+}
+$('#file').onchange=e=>{addFiles(e.target.files);e.target.value=''};
+$('#clear').onclick=()=>{items.forEach(i=>URL.revokeObjectURL(i.url));items=[];render()};
+let sortState={key:null,dir:1};
+function sortBy(key){
+  sortState=sortState.key===key?{key,dir:-sortState.dir}:{key,dir:1};
+  const d=sortState.dir;
+  items.sort(key==='name'
+    ?(a,b)=>d*a.file.name.localeCompare(b.file.name,'pt-BR',{numeric:true,sensitivity:'base'})
+    :(a,b)=>d*((a.file.lastModified||0)-(b.file.lastModified||0))||a.file.name.localeCompare(b.file.name,'pt-BR',{numeric:true}));
+  $('#sname').textContent='Nome'+(key==='name'?(d>0?' A→Z':' Z→A'):'');
+  $('#sdate').textContent='Data'+(key==='date'?(d>0?' antigas→novas':' novas→antigas'):'');
+  render();
+}
+$('#sname').onclick=()=>sortBy('name');
+$('#sdate').onclick=()=>sortBy('date');
+const drop=$('#drop');
+['dragover','dragenter'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.remove('over')}));
+drop.addEventListener('drop',e=>addFiles(e.dataTransfer.files));
+
+/* ---------- JPEG: lê cabeçalho para embutir os bytes originais ---------- */
+function exifOrient(b,t,end){
+  const le=b[t]===0x49;
+  const r16=o=>le?(b[o]|b[o+1]<<8):(b[o]<<8|b[o+1]);
+  const r32=o=>le?(b[o]|b[o+1]<<8|b[o+2]<<16|b[o+3]*16777216):(b[o]*16777216|b[o+1]<<16|b[o+2]<<8|b[o+3]);
+  const ifd=t+r32(t+4),n=r16(ifd);
+  for(let i=0;i<n;i++){const e=ifd+2+i*12;if(e+12>end)break;if(r16(e)===0x112)return r16(e+8)}
+  return 1;
+}
+function parseJpeg(b){
+  if(b[0]!==0xFF||b[1]!==0xD8||b[2]!==0xFF)return null;
+  let p=2;const info={orient:1,adobe:false};
+  while(p+3<b.length){
+    if(b[p]!==0xFF){p++;continue}
+    const m=b[p+1];
+    if(m===0xFF){p++;continue}
+    if(m===0xD8||m===0x01||(m>=0xD0&&m<=0xD7)){p+=2;continue}
+    if(m===0xD9||m===0xDA)break;
+    const len=(b[p+2]<<8)|b[p+3];
+    if(m===0xE1&&b[p+4]===0x45&&b[p+5]===0x78&&b[p+6]===0x69&&b[p+7]===0x66)info.orient=exifOrient(b,p+10,p+2+len)||1;
+    else if(m===0xEE&&b[p+4]===0x41&&b[p+5]===0x64&&b[p+6]===0x6F)info.adobe=true;
+    else if(m>=0xC0&&m<=0xC2){info.bits=b[p+4];info.h=(b[p+5]<<8)|b[p+6];info.w=(b[p+7]<<8)|b[p+8];info.comps=b[p+9]}
+    p+=2+len;
+  }
+  return(info.w&&info.h&&info.bits===8&&[1,3,4].includes(info.comps))?info:null;
+}
+
+/* ---------- Demais formatos: decodifica e guarda pixels sem perdas (Flate) ---------- */
+async function deflate(u8){
+  if(!self.CompressionStream)return null;
+  const ab=await new Response(new Blob([u8]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer();
+  return new Uint8Array(ab);
+}
+async function decodeToCanvas(file){
+  try{return await createImageBitmap(file)}catch(e){}
+  const url=URL.createObjectURL(file);
+  try{
+    const im=new Image();im.src=url;await im.decode();
+    return{width:im.naturalWidth||1024,height:im.naturalHeight||1024,_img:im,close(){}};
+  }finally{setTimeout(()=>URL.revokeObjectURL(url),5000)}
+}
+async function decodeRaw(file){
+  const bmp=await decodeToCanvas(file);
+  const w=bmp.width,h=bmp.height;
+  const cv=document.createElement('canvas');cv.width=w;cv.height=h;
+  const ctx=cv.getContext('2d',{willReadFrequently:true});
+  ctx.drawImage(bmp._img||bmp,0,0,w,h);
+  if(bmp.close)bmp.close();
+  const px=ctx.getImageData(0,0,w,h).data;
+  cv.width=cv.height=0;
+  const n=w*h,rgb=new Uint8Array(n*3);let alpha=null,k=0;
+  for(let i=0,o=0;i<n;i++,o+=4){
+    rgb[k++]=px[o];rgb[k++]=px[o+1];rgb[k++]=px[o+2];
+    if(px[o+3]!==255){if(!alpha){alpha=new Uint8Array(n).fill(255)}alpha[i]=px[o+3]}
+  }
+  const z=await deflate(rgb);
+  const za=alpha?await deflate(alpha):null;
+  return{w,h,rot:0,cs:'/DeviceRGB',data:z||rgb,flate:!!z,alpha:alpha?(za||alpha):null,alphaFlate:!!za};
+}
+/* ---------- PNG: reaproveita os dados originais (sem recodificar) ---------- */
+function parsePng(b){
+  const sig=[137,80,78,71,13,10,26,10];
+  for(let i=0;i<8;i++)if(b[i]!==sig[i])return null;
+  const dv=new DataView(b.buffer,b.byteOffset,b.byteLength);
+  let p=8,ihdr=null,plte=null,trns=null;const idat=[];
+  while(p+8<=b.length){
+    const len=dv.getUint32(p),type=String.fromCharCode(b[p+4],b[p+5],b[p+6],b[p+7]),d=p+8;
+    if(d+len>b.length)break;
+    if(type==='IHDR')ihdr={w:dv.getUint32(d),h:dv.getUint32(d+4),depth:b[d+8],ct:b[d+9],il:b[d+12]};
+    else if(type==='PLTE')plte=b.subarray(d,d+len);
+    else if(type==='tRNS')trns=b.subarray(d,d+len);
+    else if(type==='IDAT')idat.push(b.subarray(d,d+len));
+    else if(type==='IEND')break;
+    p=d+len+4;
+  }
+  return(ihdr&&idat.length)?{...ihdr,plte,trns,idat}:null;
+}
+async function inflate(u8){
+  const ab=await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer();
+  return new Uint8Array(ab);
+}
+function unfilter(raw,h,bpp,rb){
+  const out=new Uint8Array(h*rb);
+  for(let y=0;y<h;y++){
+    const f=raw[y*(rb+1)],s=y*(rb+1)+1,o=y*rb,po=o-rb;
+    if(f===0)out.set(raw.subarray(s,s+rb),o);
+    else if(f===1)for(let i=0;i<rb;i++)out[o+i]=raw[s+i]+(i>=bpp?out[o+i-bpp]:0);
+    else if(f===2)for(let i=0;i<rb;i++)out[o+i]=raw[s+i]+(y?out[po+i]:0);
+    else if(f===3)for(let i=0;i<rb;i++){const a=i>=bpp?out[o+i-bpp]:0,b=y?out[po+i]:0;out[o+i]=raw[s+i]+((a+b)>>1)}
+    else if(f===4)for(let i=0;i<rb;i++){
+      const a=i>=bpp?out[o+i-bpp]:0,b=y?out[po+i]:0,c=(y&&i>=bpp)?out[po+i-bpp]:0;
+      const pp=a+b-c,pa=Math.abs(pp-a),pb=Math.abs(pp-b),pc=Math.abs(pp-c);
+      out[o+i]=raw[s+i]+((pa<=pb&&pa<=pc)?a:(pb<=pc?b:c));
+    }else throw new Error('PNG inválido');
+  }
+  return out;
+}
+async function pngDirect(p){
+  const{w,h,depth,ct,il,plte,trns,idat}=p;
+  if(il!==0||trns)return null;
+  if(ct===0||ct===2||ct===3){
+    let cs,colors;
+    if(ct===0){cs='/DeviceGray';colors=1}
+    else if(ct===2){cs='/DeviceRGB';colors=3}
+    else{
+      if(!plte||plte.length%3)return null;
+      cs=`[/Indexed /DeviceRGB ${plte.length/3-1} <${Array.from(plte,v=>v.toString(16).padStart(2,'0')).join('')}>]`;colors=1;
+    }
+    const tot=idat.reduce((a,x)=>a+x.length,0),z=new Uint8Array(tot);let o=0;
+    for(const x of idat){z.set(x,o);o+=x.length}
+    return{w,h,rot:0,cs,bits:depth,data:z,flate:true,alpha:null,kind:'original',
+      parms:`/DecodeParms << /Predictor 15 /Colors ${colors} /BitsPerComponent ${depth} /Columns ${w} >>`};
+  }
+  if((ct===4||ct===6)&&(depth===8||depth===16)&&self.DecompressionStream){
+    const tot=idat.reduce((a,x)=>a+x.length,0),z=new Uint8Array(tot);let o=0;
+    for(const x of idat){z.set(x,o);o+=x.length}
+    const B=depth/8,ch=ct===6?3:1,bpp=(ch+1)*B,rb=w*bpp;
+    const raw=await inflate(z);
+    if(raw.length<h*(rb+1))return null;
+    const px=unfilter(raw,h,bpp,rb);
+    const n=w*h,cb=ch*B,col=new Uint8Array(n*cb),al=new Uint8Array(n*B);
+    let opaque=true;
+    for(let i=0,s=0,c=0,a=0;i<n;i++,s+=bpp){
+      for(let k=0;k<cb;k++)col[c++]=px[s+k];
+      for(let k=0;k<B;k++){const v=px[s+cb+k];al[a++]=v;if(v!==255)opaque=false}
+    }
+    const zc=await deflate(col),za=opaque?null:await deflate(al);
+    return{w,h,rot:0,cs:ch===3?'/DeviceRGB':'/DeviceGray',bits:depth,data:zc||col,flate:!!zc,
+      alpha:opaque?null:(za||al),alphaFlate:!!za,kind:'png'};
+  }
+  return null;
+}
+async function prepare(file){
+  const buf=new Uint8Array(await file.arrayBuffer());
+  const j=parseJpeg(buf);
+  if(j&&![2,4,5,7].includes(j.orient)){
+    return{w:j.w,h:j.h,rot:{3:180,6:90,8:270}[j.orient]||0,jpeg:true,data:buf,kind:'original',
+      cs:j.comps===1?'/DeviceGray':j.comps===3?'/DeviceRGB':'/DeviceCMYK',
+      decode:(j.comps===4&&j.adobe)?'/Decode [1 0 1 0 1 0 1 0]':''};
+  }
+  const pn=parsePng(buf);
+  if(pn){try{const r=await pngDirect(pn);if(r)return r}catch(e){}}
+  const r=await decodeRaw(file);r.kind='decoded';return r;
+}
+
+/* ---------- Escritor de PDF ---------- */
+class PDF{
+  constructor(){this.parts=[];this.len=0;this.off=[];this.next=3;
+    this.push('%PDF-1.5\n');this.push(new Uint8Array([0x25,0xE2,0xE3,0xCF,0xD3,0x0A]))}
+  push(x){const u=typeof x==='string'?enc.encode(x):x;this.parts.push(u);this.len+=u.byteLength}
+  id(){return this.next++}
+  obj(id,...chunks){this.off[id]=this.len;this.push(id+' 0 obj\n');chunks.forEach(c=>this.push(c));this.push('\nendobj\n')}
+  finish(pageIds){
+    this.obj(1,'<< /Type /Catalog /Pages 2 0 R >>');
+    this.obj(2,`<< /Type /Pages /Count ${pageIds.length} /Kids [${pageIds.map(i=>i+' 0 R').join(' ')}] >>`);
+    const xr=this.len,N=this.next;
+    let t=`xref\n0 ${N}\n0000000000 65535 f \n`;
+    for(let i=1;i<N;i++)t+=String(this.off[i]).padStart(10,'0')+' 00000 n \n';
+    t+=`trailer\n<< /Size ${N} /Root 1 0 R >>\nstartxref\n${xr}\n%%EOF\n`;
+    this.push(t);
+    return new Blob(this.parts,{type:'application/pdf'});
+  }
+}
+const f3=n=>String(+n.toFixed(3));
+const SIZES={a4:[595.276,841.89],letter:[612,792]};
+
+async function buildPdf(list,opt,progress){
+  const pdf=new PDF(),pages=[];lastStats={exact:0,decoded:0};
+  for(let i=0;i<list.length;i++){
+    progress(i,list.length,list[i].file.name);
+    await new Promise(r=>setTimeout(r,0));
+    const im=await prepare(list[i].file);
+    lastStats[im.kind==='decoded'?'decoded':'exact']++;
+    const w=im.w,h=im.h,rot=im.rot;
+    const dw=rot%180?h:w,dh=rot%180?w:h;           // dimensões como aparecem
+    const sc=Math.min(1,14400/Math.max(dw,dh));      // 1 pixel = 1 ponto; página = imagem exata
+    const PW=dw*sc,PH=dh*sc,s=sc;
+    const UW=rot%180?PH:PW,UH=rot%180?PW:PH;      // espaço antes da rotação
+    const x=(UW-w*s)/2,y=(UH-h*s)/2;
+    // imagem
+    const imgId=pdf.id();let smId=0;
+    if(im.alpha){
+      smId=pdf.id();
+      pdf.obj(smId,`<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceGray /BitsPerComponent ${im.bits||8}${im.alphaFlate?' /Filter /FlateDecode':''} /Length ${im.alpha.byteLength} >>\nstream\n`,im.alpha,'\nendstream');
+    }
+    pdf.obj(imgId,`<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace ${im.cs} /BitsPerComponent ${im.bits||8} ${im.jpeg?'/Filter /DCTDecode':(im.flate?'/Filter /FlateDecode':'')} ${im.decode||''} ${im.parms||''} ${smId?`/SMask ${smId} 0 R`:''} /Length ${im.data.byteLength} >>\nstream\n`,im.data,'\nendstream');
+    const cs=`q ${f3(w*s)} 0 0 ${f3(h*s)} ${f3(x)} ${f3(y)} cm /Im0 Do Q`;
+    const cId=pdf.id();
+    pdf.obj(cId,`<< /Length ${cs.length} >>\nstream\n${cs}\nendstream`);
+    const pId=pdf.id();
+    pdf.obj(pId,`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${f3(UW)} ${f3(UH)}]${rot?` /Rotate ${rot}`:''} /Resources << /XObject << /Im0 ${imgId} 0 R >> >> /Contents ${cId} 0 R >>`);
+    pages.push(pId);
+    im.data=null;im.alpha=null;
+  }
+  return pdf.finish(pages);
+}
+
+/* ---------- Botão principal ---------- */
+function say(t,err){const m=$('#msg');m.textContent=t;m.className=err?'err':''}
+$('#go').onclick=async()=>{
+  const btn=$('#go');btn.disabled=true;$('#res').style.display='none';
+  const bar=$('#prog'),fill=bar.firstElementChild;bar.style.display='block';fill.style.width='0';
+  let name=$('#name').value.trim().replace(/[\\/:*?"<>|]+/g,'-')||'imagens';
+  if(!/\.pdf$/i.test(name))name+='.pdf';
+  const opt={size:'img',margin:0};
+  try{
+    const blob=await buildPdf(items,opt,(i,n,nm)=>{say(`Convertendo ${i+1} de ${n}…`);fill.style.width=(i/n*100)+'%'});
+    fill.style.width='100%';lastBlob=blob;
+    const tot=items.reduce((a,i)=>a+i.file.size,0);
+    say(`PDF pronto: ${items.length} ${items.length===1?'página':'páginas'}, ${fmtSize(blob.size)} (os arquivos originais somam ${fmtSize(tot)}). ${lastStats.exact} sem alterar os dados da imagem`+(lastStats.decoded?`; ${lastStats.decoded} decodificada${lastStats.decoded>1?'s':''} (WebP, GIF etc.), com pixels sem perdas.`:'.'));
+    await save(blob,name);
+  }catch(e){
+    say('Não consegui converter: '+(e&&e.message?e.message:e)+'. Tente remover a imagem com problema.',true);
+  }finally{btn.disabled=!items.length;setTimeout(()=>{bar.style.display='none'},600)}
+};
+async function save(blob,name){
+  const a=$('#dl');a.onclick=null;
+  if(window.Android){                       // app Android: grava direto em Downloads
+    a.href='#';a.onclick=ev=>{ev.preventDefault();save(blob,name)};$('#res').style.display='block';
+    try{
+      if(!Android.begin(name))throw new Error('não consegui criar o arquivo');
+      const CH=3*1024*1024;
+      for(let o=0;o<blob.size;o+=CH){
+        const buf=new Uint8Array(await blob.slice(o,o+CH).arrayBuffer());let bin='';
+        for(let i=0;i<buf.length;i+=32768)bin+=String.fromCharCode.apply(null,buf.subarray(i,i+32768));
+        if(!Android.chunk(btoa(bin)))throw new Error('falha ao gravar');
+        say(`Salvando… ${Math.min(100,Math.round((o+CH)/blob.size*100))}%`);
+      }
+      if(!Android.end())throw new Error('falha ao finalizar');
+      say(`Salvo em Downloads: ${name} (${fmtSize(blob.size)}).`);
+    }catch(e){try{Android.abort()}catch(_){}say('Não foi possível salvar: '+(e&&e.message?e.message:e),true)}
+    return;
+  }
+  if(downloads){
+    a.href='#';a.onclick=ev=>{ev.preventDefault();save(blob,name)};$('#res').style.display='block';
+    try{await downloads.save({filename:name,data:blob});say(`Salvo: ${name} (${fmtSize(blob.size)}).`)}
+    catch(e){
+      const c=e&&e.code;
+      if(c==='declined')say('Download cancelado. Toque em “Baixar de novo” se quiser salvar.');
+      else if(c==='host_unavailable')say('Este app não consegue salvar arquivos. Abra este link no Chrome para baixar o PDF.',true);
+      else say('Não foi possível salvar ('+(c||'erro')+').',true);
+    }
+  }else{
+    a.href=URL.createObjectURL(blob);a.download=name;$('#res').style.display='block';
+    say('PDF pronto. Toque em “Baixar de novo” para salvar.');
+  }
+}
+(async()=>{try{downloads=await claude.use('downloads')}catch(e){downloads=null}})();
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
