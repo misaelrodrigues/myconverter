@@ -79,11 +79,12 @@ const fmtSize=n=>n>1048576?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.round(n/
 const okName=/\.(jpe?g|png|webp|gif|bmp|avif|svg|tiff?|ico|jfif)$/i;
 
 function addFiles(list){
-  for(const f of list){
-    if(f.type&&!f.type.startsWith('image/'))continue;
-    if(!f.type&&!okName.test(f.name))continue;
+  const skipped=[];
+  for(const f of Array.from(list)){
+    if(f.type&&!f.type.startsWith('image/')){skipped.push((f.name||'arquivo')+' ('+f.type+')');continue}
     items.push({id:++uid,file:f,url:URL.createObjectURL(f)});
   }
+  if(skipped.length)say('Ignorado (não é imagem): '+skipped.join(', '),true);
   render();
 }
 function render(){
@@ -114,7 +115,7 @@ function act_(id,a){
   else{const j=a==='subir'?i-1:i+1;if(j<0||j>=items.length)return;[items[i],items[j]]=[items[j],items[i]]}
   render();
 }
-$('#file').onchange=e=>{addFiles(e.target.files);e.target.value=''};
+$('#file').onchange=e=>{const l=Array.from(e.target.files||[]);e.target.value='';if(!l.length)say('Nenhum arquivo recebido do seletor.',true);addFiles(l)};
 $('#clear').onclick=()=>{items.forEach(i=>URL.revokeObjectURL(i.url));items=[];render()};
 let sortState={key:null,dir:1};
 function sortBy(key){

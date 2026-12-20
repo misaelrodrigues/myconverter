@@ -49,6 +49,7 @@ class MainActivity : Activity() {
                     true
                 } catch (e: Exception) {
                     fileCallback = null
+                    Toast.makeText(this@MainActivity, "Não consegui abrir o seletor de imagens", Toast.LENGTH_LONG).show()
                     false
                 }
             }
