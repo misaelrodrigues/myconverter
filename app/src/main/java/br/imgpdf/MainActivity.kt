@@ -1,6 +1,9 @@
 package br.imgpdf
 
+import android.Manifest
 import android.app.Activity
+import android.content.pm.PackageManager
+import android.os.Build
 import android.content.ContentValues
 import android.content.Intent
 import android.net.Uri
@@ -21,6 +24,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pedirPermissaoFotos()
         web = WebView(this)
         setContentView(web)
 
@@ -60,12 +64,20 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (requestCode == REQ_FILES) {
-            fileCallback?.onReceiveValue(
-                WebChromeClient.FileChooserParams.parseResult(resultCode, data)
-            )
+            val uris = WebChromeClient.FileChooserParams.parseResult(resultCode, data)
+            Toast.makeText(this, "Seletor entregou ${uris?.size ?: 0} arquivo(s)", Toast.LENGTH_SHORT).show()
+            fileCallback?.onReceiveValue(uris)
             fileCallback = null
         } else {
             super.onActivityResult(requestCode, resultCode, data)
+        }
+    }
+
+    private fun pedirPermissaoFotos() {
+        val perm = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES
+                   else Manifest.permission.READ_EXTERNAL_STORAGE
+        if (checkSelfPermission(perm) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(perm), REQ_PERM)
         }
     }
 
@@ -121,5 +133,6 @@ class MainActivity : Activity() {
 
     companion object {
         private const val REQ_FILES = 1001
+        private const val REQ_PERM = 1002
     }
 }
