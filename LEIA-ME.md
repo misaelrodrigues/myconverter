@@ -19,6 +19,9 @@ com todos os pixels, sem perdas.
 2. Menu **Build > Build APK(s)** (ou rode `gradle assembleRelease`).
 3. O arquivo fica em `app/build/outputs/apk/release/`.
 
+## Requisitos
+Android 5.0 ou mais novo. Veja o histórico de versões em `CHANGELOG.md`.
+
 ## Instalando no celular
 Copie o `.apk` para o celular e toque nele. O Android vai pedir para permitir a instalação de
 apps do navegador ou do gerenciador de arquivos que você usou. O Play Protect pode avisar que o
