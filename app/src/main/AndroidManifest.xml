@@ -12,7 +12,7 @@
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
-        android:label="Imagens para PDF"
+        android:label="imgpdf"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
 
         <activity

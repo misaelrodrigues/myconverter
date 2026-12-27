@@ -26,14 +26,22 @@ jobs:
       - name: Compilar
         run: gradle assembleRelease --no-daemon
 
+      - name: Preparar release (versão vem do app/build.gradle.kts)
+        run: |
+          VERSION=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          mv app/build/outputs/apk/release/app-release.apk "app/build/outputs/apk/release/imgpdf-$VERSION.apk"
+          awk -v h="## imgpdf $VERSION" 'index($0,h)==1{f=1;next} /^## /{f=0} f' CHANGELOG.md > notas.md
+
       - uses: actions/upload-artifact@v4
         with:
-          name: ImagensPdf-apk
-          path: app/build/outputs/apk/release/*.apk
+          name: imgpdf-${{ env.VERSION }}
+          path: app/build/outputs/apk/release/imgpdf-${{ env.VERSION }}.apk
 
-      - name: Publicar APK na aba Releases
+      - name: Publicar na aba Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: apk-${{ github.run_number }}
-          name: Imagens para PDF (build ${{ github.run_number }})
-          files: app/build/outputs/apk/release/*.apk
+          tag_name: v${{ env.VERSION }}
+          name: imgpdf ${{ env.VERSION }}
+          body_path: notas.md
+          files: app/build/outputs/apk/release/imgpdf-${{ env.VERSION }}.apk

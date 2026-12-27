@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.util.Base64
 import android.view.View
@@ -30,6 +31,13 @@ class MainActivity : Activity() {
 
     @Volatile
     private var pickSource = "files"
+
+    private val prefs by lazy { getSharedPreferences("imgpdf", MODE_PRIVATE) }
+
+    private fun pastaUri(): Uri? = prefs.getString("pasta", null)?.let { Uri.parse(it) }
+
+    private val flagsPasta =
+        Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -98,6 +106,17 @@ class MainActivity : Activity() {
         if (requestCode == REQ_FILES) {
             fileCallback?.onReceiveValue(extrairUris(resultCode, data))
             fileCallback = null
+        } else if (requestCode == REQ_FOLDER) {
+            val tree = data?.data
+            if (resultCode == RESULT_OK && tree != null) {
+                try {
+                    contentResolver.takePersistableUriPermission(tree, flagsPasta)
+                    prefs.edit().putString("pasta", tree.toString()).apply()
+                } catch (e: Exception) {
+                    Toast.makeText(this, "Não consegui usar essa pasta", Toast.LENGTH_LONG).show()
+                }
+            }
+            web.evaluateJavascript("window.onFolderChanged&&onFolderChanged()", null)
         } else {
             super.onActivityResult(requestCode, resultCode, data)
         }
@@ -138,10 +157,45 @@ class MainActivity : Activity() {
         private var out: OutputStream? = null
         private var uri: Uri? = null
         private var arquivo: File? = null
+        private var treeMode = false
 
         @JavascriptInterface
         fun setSource(s: String) {
             pickSource = s
+        }
+
+        @JavascriptInterface
+        fun getFolderName(): String {
+            val u = pastaUri() ?: return ""
+            return try {
+                val id = DocumentsContract.getTreeDocumentId(u)
+                val nome = id.substringAfter(':', "")
+                if (nome.isEmpty()) "/" else nome
+            } catch (e: Exception) {
+                ""
+            }
+        }
+
+        @JavascriptInterface
+        fun chooseFolder() {
+            runOnUiThread {
+                try {
+                    val i = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+                        addFlags(flagsPasta or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                    }
+                    startActivityForResult(i, REQ_FOLDER)
+                } catch (e: Exception) {
+                    Toast.makeText(this@MainActivity, "Não consegui abrir o seletor de pastas", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun clearFolder() {
+            pastaUri()?.let {
+                try { contentResolver.releasePersistableUriPermission(it, flagsPasta) } catch (_: Exception) {}
+            }
+            prefs.edit().remove("pasta").apply()
         }
 
         @JavascriptInterface
@@ -166,10 +220,46 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
-        fun begin(name: String): Boolean = try {
-            if (Build.VERSION.SDK_INT >= 29) beginQ(name) else beginLegacy(name)
-        } catch (e: Exception) {
-            false
+        fun begin(name: String): Boolean {
+            treeMode = false
+            arquivo = null
+            uri = null
+            out = null
+            val tree = pastaUri()
+            if (tree != null) {
+                try {
+                    if (beginTree(tree, name)) return true
+                } catch (e: Exception) {
+                }
+                treeMode = false
+                uri = null
+                out = null
+                runOnUiThread {
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Não consegui usar a pasta escolhida. Salvando em Downloads.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+            return try {
+                if (Build.VERSION.SDK_INT >= 29) beginQ(name) else beginLegacy(name)
+            } catch (e: Exception) {
+                false
+            }
+        }
+
+        /** Pasta personalizada escolhida nas configurações. */
+        private fun beginTree(tree: Uri, name: String): Boolean {
+            val pai = DocumentsContract.buildDocumentUriUsingTree(
+                tree, DocumentsContract.getTreeDocumentId(tree)
+            )
+            val doc = DocumentsContract.createDocument(contentResolver, pai, "application/pdf", name)
+                ?: return false
+            uri = doc
+            treeMode = true
+            out = contentResolver.openOutputStream(doc)
+            return out != null
         }
 
         private fun beginQ(name: String): Boolean {
@@ -216,7 +306,7 @@ class MainActivity : Activity() {
                 MediaScannerConnection.scanFile(
                     this@MainActivity, arrayOf(f.absolutePath), arrayOf("application/pdf"), null
                 )
-            } else {
+            } else if (!treeMode) {
                 finalizarQ()
             }
             runOnUiThread {
@@ -238,7 +328,12 @@ class MainActivity : Activity() {
             out = null
             arquivo?.let { try { it.delete() } catch (_: Exception) {} }
             arquivo = null
-            uri?.let { try { contentResolver.delete(it, null, null) } catch (_: Exception) {} }
+            uri?.let {
+                try {
+                    if (treeMode) DocumentsContract.deleteDocument(contentResolver, it)
+                    else contentResolver.delete(it, null, null)
+                } catch (_: Exception) {}
+            }
             uri = null
         }
     }
@@ -246,5 +341,6 @@ class MainActivity : Activity() {
     companion object {
         private const val REQ_FILES = 1001
         private const val REQ_PERM = 1002
+        private const val REQ_FOLDER = 1003
     }
 }

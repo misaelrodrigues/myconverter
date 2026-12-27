@@ -1,4 +1,4 @@
-# Imagens para PDF (Android)
+# imgpdf (Android)
 
 App que junta várias imagens (JPG, PNG, WebP, GIF, BMP, AVIF) em um único PDF, sem compressão,
 cada página com o tamanho exato da imagem e sem margens. O PDF é salvo na pasta Downloads.
@@ -18,6 +18,18 @@ com todos os pixels, sem perdas.
 1. Abra esta pasta no Android Studio e aguarde a sincronização do Gradle.
 2. Menu **Build > Build APK(s)** (ou rode `gradle assembleRelease`).
 3. O arquivo fica em `app/build/outputs/apk/release/`.
+
+## Versionamento
+
+O app se chama **imgpdf** e as versões usam três números: `MAIOR.MENOR.CORREÇÃO`, por exemplo `imgpdf 1.2.0`.
+
+| Número | Quando muda | Exemplo |
+|---|---|---|
+| MAIOR (`X.0.0`) | Mudança grande ou que quebra compatibilidade: redesenho total, formato de configurações incompatível, versão mínima do Android sobe. | `1.2.0` → `2.0.0` |
+| MENOR (`1.X.0`) | Função nova que não quebra nada: modo grade, nova opção nas configurações, novo idioma. Zera a CORREÇÃO. | `1.1.0` → `1.2.0` |
+| CORREÇÃO (`1.2.X`) | Só conserta erro ou ajusta texto/tradução, sem função nova. | `1.2.0` → `1.2.1` |
+
+Antes de `1.0.0` (versões `0.x.y`) eram testes. A versão fica em `app/build.gradle.kts` (`versionName`), e a release no GitHub é criada com o nome `imgpdf <versão>`, a tag `v<versão>` e o arquivo `imgpdf-<versão>.apk`. As notas de cada release vêm do `CHANGELOG.md`.
 
 ## Compatibilidade
 

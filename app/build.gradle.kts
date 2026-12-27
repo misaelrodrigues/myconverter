@@ -11,8 +11,9 @@ android {
         applicationId = "br.imgpdf.conversor"
         minSdk = 21
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.1"
+        // versionCode = MAIOR*10000 + MENOR*100 + CORREÇÃO (1.2.0 -> 10200)
+        versionCode = 10200
+        versionName = "1.2.0"
     }
 
     buildTypes {
