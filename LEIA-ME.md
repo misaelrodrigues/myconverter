@@ -19,8 +19,18 @@ com todos os pixels, sem perdas.
 2. Menu **Build > Build APK(s)** (ou rode `gradle assembleRelease`).
 3. O arquivo fica em `app/build/outputs/apk/release/`.
 
-## Requisitos
-Android 5.0 ou mais novo. Veja o histórico de versões em `CHANGELOG.md`.
+## Compatibilidade
+
+| Versão do Android | Situação |
+|---|---|
+| 7.0 ou mais novo | Funciona. O PDF é salvo em Downloads. |
+| 5.0 e 6.0 | Funciona se o "Android System WebView" estiver atualizado pela Play Store. Sem Play Store ou com o WebView muito velho, a tela pode não carregar. O PDF é salvo direto em Downloads e o app pede permissão de armazenamento. |
+| 4.4 e anteriores | Não funciona. O Android não deixa instalar (mínimo: 5.0), e o navegador embutido dessas versões não entende o código do app. |
+
+- Processador: qualquer um (arm64, armeabi-v7a/armeabi, x86), porque o app não tem código nativo.
+- O gerador de PDF foi testado no computador e o app foi compilado no GitHub. O teste em aparelho real foi feito apenas em um Samsung Galaxy S22 (Android 12 ou mais novo). Os Androids antigos listados acima não foram testados em aparelho real.
+
+Veja o histórico de versões em `CHANGELOG.md`.
 
 ## Instalando no celular
 Copie o `.apk` para o celular e toque nele. O Android vai pedir para permitir a instalação de
